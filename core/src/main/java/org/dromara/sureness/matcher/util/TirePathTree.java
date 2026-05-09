@@ -139,12 +139,20 @@ public class TirePathTree {
         }
         path = PATH_SPLIT_PATTERN.matcher(path).replaceAll("/");
         path = path.substring(1).toLowerCase();
-        String[] tmp = path.split("===");
-        if (tmp.length != PATH_NODE_NUM_2) {
+        // Use lastIndexOf to peel off the trailing method.  String.split("===")
+        // would split on every occurrence and return >2 parts when the URL
+        // portion contains "===" (attacker-controlled; '=' is RFC-3986-legal in
+        // path segments and %3D%3D%3D is decoded to === by decodeRequestString).
+        int sep = path.lastIndexOf("===");
+        if (sep <= 0 || sep + 3 >= path.length()) {
             return null;
         }
-        String[] urlPac = tmp[0].split("/");
-        String method = tmp[1];
+        String urlPath = path.substring(0, sep);
+        String method = path.substring(sep + 3);
+        if (method.contains("===")) {
+            return null;
+        }
+        String[] urlPac = urlPath.split("/");
 
         // Pattern matching   * **
         Node current = root;
@@ -351,14 +359,18 @@ public class TirePathTree {
         path = PATH_SPLIT_PATTERN.matcher(path).replaceAll("/");
         // remove the first /
         path = path.substring(1);
-        String[] tmp = path.split("===");
-        if (tmp.length != PATH_NODE_NUM_3) {
+        // Walk from start: first "===" separates URL from method, last "===" separates
+        // method from roles.  Avoid String.split("===") which would over-split when the
+        // URL or method portion contains "===" (would also misbehave on insert if a
+        // user-defined rule happens to contain "===" in the URL pattern).
+        int firstSep = path.indexOf("===");
+        int lastSep = path.lastIndexOf("===");
+        if (firstSep < 0 || lastSep == firstSep) {
             return;
         }
-        tmp[0] = tmp[0].toLowerCase();
-        String[] urlPac = tmp[0].split(URL_PATH_SPLIT);
-        String method = tmp[1].toLowerCase();
-        String supportRoles = tmp[2];
+        String[] urlPac = path.substring(0, firstSep).toLowerCase().split(URL_PATH_SPLIT);
+        String method = path.substring(firstSep + 3, lastSep).toLowerCase();
+        String supportRoles = path.substring(lastSep + 3);
         Node current = rootNode;
         Node pre = current;
         // start inserting URL node
